@@ -899,7 +899,7 @@ function apriFinestraSecondoSchermo() {
     const target = screenEsterno(projScreenDetails);
     // mai sullo schermo del computer: senza proiettore non si apre niente
     if (!target) { avvisoProiettore('nessuno'); return false; }
-    const features = `popup,fullscreen,left=${target.availLeft},top=${target.availTop},width=${target.availWidth},height=${target.availHeight}`;
+    const features = `popup,fullscreen,left=${target.left},top=${target.top},width=${target.width},height=${target.height}`;
     presentationWindow = window.open('', 'openWorshipProiezione', features);
     if (!presentationWindow) {
         avvisoProiettore('bloccato');
@@ -960,8 +960,10 @@ let regiaPosto = null;
 function RD() {
     return companion && regiaWin && !regiaWin.closed ? regiaWin.document : document;
 }
+// Opzione nelle impostazioni (spenta di base): su alcuni computer Chrome non riesce a mostrare
+// la pagina sul proiettore quando la sposta lì (scale diverse tra gli schermi) e resta bianco.
 function companionPossibile() {
-    return proiettoreProntoSubito() && !!projScreenDetails && !!projScreenDetails.currentScreen &&
+    return appSettings.proiezioneAutomatica === true && proiettoreProntoSubito() && !!projScreenDetails && !!projScreenDetails.currentScreen &&
         typeof Element.prototype.requestFullscreen === 'function';
 }
 function hostProiettore() {
@@ -1529,6 +1531,11 @@ function preparaImmagineAttesa(file) {
 }
 (function setupAttesaSettings() {
     if (!document.getElementById('attesaSettings')) return;
+    const auto = document.getElementById('proiezioneAutomatica');
+    if (auto) {
+        auto.checked = appSettings.proiezioneAutomatica === true;
+        auto.onchange = (e) => { appSettings.proiezioneAutomatica = e.target.checked; saveSettings(); };
+    }
     document.getElementById('attesaAttiva').onchange = (e) => {
         appSettings.attesaAttiva = e.target.checked;
         saveSettings();

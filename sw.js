@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-worship-cache-v41';
+const CACHE_NAME = 'open-worship-cache-v42';
 const urlsToCache = [
     './',
     './index.html',
