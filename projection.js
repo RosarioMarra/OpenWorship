@@ -1532,3 +1532,33 @@ function preparaImmagineAttesa(file) {
     };
     renderAttesaSettings();
 })();
+
+// ---------- MENU LATERALE (computer): "Proiezione" apre subito la regia ----------
+// Sul proiettore l'immagine di attesa; nella regia la libreria per scegliere cosa mostrare.
+async function apriRegiaProiezione() {
+    if (!isAdmin) return;
+    if (Proj.mode === 'screen') {
+        if (companion && regiaWin && !regiaWin.closed) regiaWin.focus();
+        return;
+    }
+    if (!proiettoreProntoSubito()) {
+        if (await verificaSecondoSchermo()) avvisoProiettore('pronto', apriRegiaProiezione);
+        return;
+    }
+    ensureProjFonts();
+    if (Proj.mode === 'idle') closeProjection({ mantieniSchermo: true });
+    Object.assign(Proj, {
+        mode: 'screen', type: null, title: 'Schermo di attesa', slides: [], live: 0, preview: 0,
+        key: null, blank: false, bg: appSettings.projBg || 'black', style: getProjStyle()
+    });
+    Proj.next = null;
+    if (companionPossibile() && avviaCompanion()) return;
+    // senza schermo intero automatico: finestra del proiettore + regia nella pagina
+    const giaAperta = presentationWindow && !presentationWindow.closed;
+    projAlPronto = () => sendToScreen({ type: 'idle', on: true, ...specAttesa() });
+    if (!apriFinestraSecondoSchermo()) { Proj.mode = null; return; }
+    if (giaAperta) projAlPronto(); else setTimeout(projAlPronto, 300);
+    aggiornaPillAttesa();
+    openRegia();
+}
+document.getElementById('navProiezione')?.addEventListener('click', apriRegiaProiezione);
