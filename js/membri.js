@@ -50,7 +50,7 @@ async function loadMembri() {
     box.innerHTML = '<p class="admins-empty">Caricamento…</p>';
     const { error } = await caricaMembri();
     if (error) {
-        box.innerHTML = '<p class="admins-empty">Elenco non disponibile: esegui supabase-membri.sql su Supabase.</p>';
+        box.innerHTML = '<p class="admins-empty">Elenco non disponibile: esegui supabase/sql/supabase-membri.sql su Supabase.</p>';
         return;
     }
     renderMembri();

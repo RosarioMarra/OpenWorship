@@ -981,7 +981,7 @@ function preparaFinestraRegia(win) {
     d.write(`<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><title>Regia · Open Worship</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <link href="${PROJ_FONTS_URL}" rel="stylesheet">
-<link rel="stylesheet" href="${new URL('style.css', location.href).href}">
+<link rel="stylesheet" href="${new URL('css/style.css', location.href).href}">
 <link href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" rel="stylesheet">
 <style>${PROJ_SHARED_CSS}
 body{margin:0;background:var(--bg-app)}

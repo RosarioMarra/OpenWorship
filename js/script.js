@@ -821,7 +821,7 @@ async function loadAdmins() {
         supabaseClient.rpc('list_admins')
     ]);
     if (error) {
-        list.innerHTML = '<li class="admins-empty">Elenco non disponibile: esegui supabase-amministratori.sql su Supabase.</li>';
+        list.innerHTML = '<li class="admins-empty">Elenco non disponibile: esegui supabase/sql/supabase-amministratori.sql su Supabase.</li>';
         form.classList.add('hidden');
         return;
     }

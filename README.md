@@ -60,30 +60,49 @@ L'accesso avviene con l'account Google; i dati sono salvati su [Supabase](https:
 
 ```
 OpenWorship/
-├── index.html                     Pagina dell'app
-├── style.css                      Grafica
-├── script.js                      Logica principale (accesso, cantici, Bibbia, avvisi, appunti, notifiche)
-├── dashboard.js                   Dashboard e versetto del giorno
-├── projection.js                  Proiezione e regia
-├── chords.js                      Accordi, metronomo, scorrimento
-├── sw.js                          Service worker (offline e notifiche push)
-├── manifest.json                  Dati per l'installazione come app
-├── immagini/                      Logo e icone
-├── supabase-sicurezza.sql         Regole di accesso ai dati (Supabase)
-├── supabase-notifiche-push.sql    Tabella dei dispositivi per le notifiche
-└── supabase/functions/
-    └── notifica-avviso/           Funzione che invia le notifiche push
+├── index.html                  Pagina dell'app
+├── privacy.html                Informativa sulla privacy
+├── manifest.json               Dati per l'installazione come app
+├── sw.js                       Service worker (offline e notifiche push): resta nella cartella principale
+├── css/
+│   └── style.css               Grafica
+├── js/
+│   ├── script.js               Logica principale (accesso, cantici, Bibbia, avvisi, appunti, notifiche)
+│   ├── dashboard.js            Home e versetto del giorno
+│   ├── projection.js           Proiezione, regia e secondo schermo
+│   ├── scalette.js             Servizi (scalette dei cantici)
+│   ├── membri.js               Membri e accesso su approvazione
+│   ├── chords.js               Accordi, metronomo, scorrimento
+│   ├── chord-editor.js         Editor degli accordi (amministratori)
+│   ├── riferimenti.js          Riferimenti incrociati della Bibbia
+│   ├── backup.js               Copia di sicurezza (proprietario)
+│   └── indietro.js             Tasto e gesto "indietro" su telefono e tablet
+├── immagini/                   Logo e icone
+├── dati/
+│   └── riferimenti/            Riferimenti incrociati, un file per libro
+└── supabase/
+    ├── sql/                    Tabelle, regole di sicurezza e funzioni del database
+    └── functions/
+        ├── notifica-avviso/    Notifica push dei nuovi avvisi (pubblicata come "hyper-responder")
+        └── notifica-richiesta/ Notifica agli amministratori per le nuove richieste di accesso
 ```
 
 ## Configurazione di Supabase
 
 1. **Accesso con Google** – in *Authentication → Providers* attivare Google; in *Authentication → URL Configuration* aggiungere l'indirizzo dell'app tra i *Redirect URLs*.
-2. **Regole di sicurezza** – eseguire `supabase-sicurezza.sql` nel *SQL Editor* (cantici e avvisi modificabili solo dagli amministratori, appunti privati per ogni utente).
+2. **Database** – nel *SQL Editor* eseguire i file di `supabase/sql/` in quest'ordine:
+   1. `supabase-sicurezza.sql` – regole di accesso a cantici, avvisi e appunti
+   2. `supabase-amministratori.sql` – amministratori e proprietario
+   3. `supabase-notifiche-push.sql` – dispositivi per le notifiche
+   4. `supabase-scalette.sql` – servizi
+   5. `supabase-preferiti.sql` – preferiti salvati online
+   6. `supabase-membri.sql` – accesso su approvazione
+   7. `supabase-notifiche-richieste.sql` – notifica delle nuove richieste di accesso
+   8. `supabase-notifiche-avvisi.sql` – notifiche degli avvisi una sola volta e solo ai membri
 3. **Notifiche push**
-   - eseguire `supabase-notifiche-push.sql`;
    - in *Edge Functions → Secrets* inserire `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` (la chiave privata non va mai pubblicata);
-   - creare una Edge Function con il codice di `supabase/functions/notifica-avviso/index.ts`;
-   - creare un *Database Webhook* sulla tabella `avvisi`, evento *Insert*, che chiama la funzione.
+   - pubblicare le funzioni di `supabase/functions/`;
+   - creare un *Database Webhook* sulla tabella `avvisi`, evento *Insert*, che chiama la funzione degli avvisi.
 
 ## Pubblicazione
 
@@ -91,7 +110,7 @@ L'app è statica: non richiede compilazione. È pubblicata con **GitHub Pages** 
 
 ## Dati di terzi
 
-- **Riferimenti incrociati della Bibbia** (cartella `riferimenti/`): da [OpenBible.info – Cross References](https://www.openbible.info/labs/cross-references/), licenza [CC BY](https://creativecommons.org/licenses/by/4.0/). Per ogni versetto sono tenuti i 5 riferimenti più votati.
+- **Riferimenti incrociati della Bibbia** (cartella `dati/riferimenti/`): da [OpenBible.info – Cross References](https://www.openbible.info/labs/cross-references/), licenza [CC BY](https://creativecommons.org/licenses/by/4.0/). Per ogni versetto sono tenuti i 5 riferimenti più votati.
 - **Testi biblici**: letti in tempo reale da bolls.life (Nuova Riveduta) e getBible (Riveduta, Diodati).
 
 ## Autore

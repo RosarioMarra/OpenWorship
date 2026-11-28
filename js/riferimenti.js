@@ -1,7 +1,7 @@
 // =====================================================================
 // RIFERIMENTI INCROCIATI DELLA BIBBIA
 // Dati: OpenBible.info "Cross References" (licenza CC BY), preparati in
-// riferimenti/<libro>.json: per ogni versetto ("capitolo.versetto") fino a
+// dati/riferimenti/<libro>.json: per ogni versetto ("capitolo.versetto") fino a
 // 5 riferimenti, i più votati. Formato: "45.5.8", "62.4.9-10", "43.3.16-4.2".
 // Dopo ogni versetto che ne ha compare un piccolo segno ↗: toccandolo si
 // vedono i riferimenti e si può andare al passo (con "Torna a…").
@@ -15,7 +15,7 @@ let rifInArrivo = false;        // il capitolo che si sta aprendo arriva da un r
 async function caricaRiferimentiLibro(bookId) {
     if (riferimentiCache.has(bookId)) return riferimentiCache.get(bookId);
     try {
-        const r = await fetch(`riferimenti/${bookId}.json`);
+        const r = await fetch(`dati/riferimenti/${bookId}.json`);
         const data = r.ok ? await r.json() : {};
         riferimentiCache.set(bookId, data);
         return data;
