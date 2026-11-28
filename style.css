@@ -6682,3 +6682,47 @@ body.is-admin .verse-action-buttons {
     height: 100%;
     border: 0;
 }
+
+/* Regia: schede della libreria centrate */
+.regia-lib-tabs .favorites-tab {
+    justify-content: center;
+    min-height: 34px;
+    padding: 0 4px;
+    text-align: center;
+}
+/* Regia: monitor più piccoli, più spazio alle strofe (si legge il cantico con meno scorrimento) */
+.regia-col .regia-monitor {
+    align-self: center;
+    width: 100%;
+    max-width: calc(24vh * 16 / 9);
+}
+.regia-col .regia-monitor-label {
+    margin-bottom: 4px;
+}
+.regia-col .regia-golive,
+.regia-col .regia-controls button {
+    min-height: 36px;
+}
+.regia-col .regia-slides {
+    gap: 4px;
+}
+.regia-col .regia-slide {
+    gap: 2px;
+    padding: 5px 9px 6px;
+    border-width: 1.5px;
+    border-radius: 10px;
+}
+.regia-col .regia-slide-num {
+    min-width: 18px;
+    height: 18px;
+    font-size: 10px;
+}
+.regia-col .regia-slide-label,
+.regia-col .regia-slide-badge {
+    font-size: 10.5px;
+}
+.regia-col .regia-slide-text {
+    -webkit-line-clamp: 6;
+    font-size: 12.5px;
+    line-height: 1.35;
+}
