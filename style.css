@@ -6425,3 +6425,81 @@ body.is-admin .verse-action-buttons {
 .highlight-card[data-hl="blue"] .hl-mark   { background: rgba(10, 132, 255, 0.24); }
 .highlight-card[data-hl="pink"] .hl-mark   { background: rgba(255, 55, 135, 0.24); }
 .highlight-card[data-hl="orange"] .hl-mark { background: rgba(255, 149, 0, 0.3); }
+
+/* Elenco cantici più fitto sul computer: si scorre e si trova prima */
+@media (min-width: 769px) {
+    .hymn-card {
+        min-height: 42px;
+        gap: 10px;
+        padding: 3px 10px 3px 14px;
+    }
+    .hymn-main {
+        gap: 10px;
+        padding: 2px 0;
+    }
+    .hymn-number {
+        min-width: 36px;
+        height: 26px;
+        border-radius: 8px;
+        font-size: 13px;
+    }
+    .hymn-name {
+        font-size: 15px;
+    }
+    .hymn-actions .icon-btn,
+    .hymn-actions .favorite-btn {
+        width: 30px;
+        height: 30px;
+        font-size: 15px;
+    }
+    .hymn-actions,
+    .hymn-actions .admin-list-controls {
+        gap: 4px;
+    }
+}
+
+/* Avviso proiettore (nessuno schermo, permesso, pronto) */
+.proj-warn {
+    max-width: 420px;
+    text-align: center;
+}
+.proj-warn h2 {
+    margin: 12px 0 8px;
+    font-size: 19px;
+}
+.proj-warn p {
+    margin: 0 0 18px;
+    color: var(--text-muted);
+    font-size: 14.5px;
+    line-height: 1.5;
+}
+.proj-warn p b {
+    color: var(--text-main);
+}
+.proj-warn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: rgba(255, 149, 0, 0.15);
+    color: #ff9500;
+    font-size: 26px;
+}
+.proj-warn-icon.is-ok {
+    background: var(--accent-soft);
+    color: var(--accent-color);
+}
+.proj-warn-actions {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+}
+.proj-warn-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 120px;
+}

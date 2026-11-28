@@ -553,6 +553,12 @@ function askPresentationMode(type, hymnId = null, extra = {}) {
     ensureProjFonts();
     const hymn = hymnId ? hymnsDB.find(h => h.id === hymnId) : null;
     const title = extra.title || (type === 'avvisi' ? 'Avvisi' : (hymn ? hymn.title : 'Cantico'));
+    // Computer con proiettore già riconosciuto: si proietta subito, senza la finestra di scelta
+    // (sfondo e stile si cambiano dalla regia)
+    if (proiettoreProntoSubito()) {
+        startProjection('screen', type, title, slides, appSettings.projBg || 'black', getProjStyle());
+        return;
+    }
     let chosenBg = appSettings.projBg || 'black';
     let chosenStyle = getProjStyle();
     let previewIndex = 0;
@@ -621,9 +627,14 @@ function askPresentationMode(type, hymnId = null, extra = {}) {
         close();
         startProjection('local', type, title, slides, chosenBg, chosenStyle);
     };
-    modal.querySelector('#projectSecondScreenBtn').onclick = () => {
+    modal.querySelector('#projectSecondScreenBtn').onclick = async () => {
+        const avvia = () => startProjection('screen', type, title, slides, chosenBg, chosenStyle);
+        const subito = proiettoreProntoSubito();
+        if (!subito && !(await verificaSecondoSchermo())) return;
         close();
-        startProjection('screen', type, title, slides, chosenBg, chosenStyle);
+        // la prima volta, dopo la richiesta di permesso, il clic non vale più: si conferma con un altro clic
+        if (subito) avvia();
+        else avvisoProiettore('pronto', avvia);
     };
 }
 
@@ -757,6 +768,57 @@ async function caricaSchermi(chiediPermesso) {
 caricaSchermi(false);
 
 // Prima volta: la finestra si apre subito, poi (dopo il permesso) si sposta sullo schermo esterno
+// Verifica che ci sia un secondo schermo (proiettore) prima di aprire la finestra.
+// Restituisce true se si può proiettare; altrimenti mostra l'avviso.
+async function verificaSecondoSchermo() {
+    if (!('getScreenDetails' in window)) { avvisoProiettore('browser'); return false; }
+    // schermi in modalità "Duplica" o un solo schermo: niente da fare
+    if (window.screen.isExtended === false) { avvisoProiettore('nessuno'); return false; }
+    const details = projScreenDetails || await caricaSchermi(true);
+    if (!details) { avvisoProiettore('permesso'); return false; }
+    if (!screenEsterno(details)) { avvisoProiettore('nessuno'); return false; }
+    return true;
+}
+// Lo schermo esterno è già noto (permesso dato): si può aprire subito al clic
+function proiettoreProntoSubito() {
+    return window.matchMedia('(min-width: 769px)').matches && window.screen.isExtended !== false && !!screenEsterno(projScreenDetails);
+}
+
+function avvisoProiettore(motivo, riprova) {
+    const testi = {
+        nessuno: ['Nessuno schermo o proiettore disponibile',
+            "Collega il proiettore (o un secondo schermo) e impostalo in modalità <b>Estendi</b>: su Windows premi <b>Windows + P</b> e scegli <b>Estendi</b>, poi riprova."],
+        permesso: ['Permesso necessario',
+            "Per trovare il proiettore il browser deve poter <b>gestire le finestre su tutti gli schermi</b>. Clicca sull'icona a sinistra dell'indirizzo, consenti \"Gestione finestre\" e riprova."],
+        browser: ['Browser non adatto',
+            "Per proiettare sul secondo schermo usa <b>Google Chrome</b> o <b>Microsoft Edge</b> sul computer."],
+        pronto: ['Proiettore trovato',
+            'Il secondo schermo è pronto. Premi <b>Proietta</b>: da ora in poi si aprirà direttamente.'],
+        bloccato: ['Proiettore pronto',
+            "Il browser ha fermato l'apertura della finestra. Premi <b>Proietta</b> per aprirla sul proiettore. Se succede di nuovo, consenti i popup per questo sito."]
+    };
+    const [titolo, testo] = testi[motivo] || testi.nessuno;
+    document.getElementById('projWarnModal')?.remove();
+    const m = document.createElement('div');
+    m.className = 'modal';
+    m.id = 'projWarnModal';
+    m.innerHTML = `
+        <div class="modal-content proj-warn">
+            <span class="proj-warn-icon${motivo === 'bloccato' ? ' is-ok' : ''}"><i class="${motivo === 'bloccato' ? 'ri-tv-2-line' : 'ri-tv-2-line'}"></i></span>
+            <h2>${titolo}</h2>
+            <p>${testo}</p>
+            <div class="proj-warn-actions">
+                <button type="button" class="btn-secondary" data-close>Chiudi</button>
+                ${riprova ? '<button type="button" class="btn-apple" data-retry><i class="ri-projector-line"></i> Proietta</button>' : ''}
+            </div>
+        </div>`;
+    document.body.appendChild(m);
+    m.querySelector('[data-close]').onclick = () => m.remove();
+    m.addEventListener('click', (e) => { if (e.target === m) m.remove(); });
+    const r = m.querySelector('[data-retry]');
+    if (r) r.onclick = () => { m.remove(); riprova(); };
+}
+
 async function spostaSuSchermoEsterno(win) {
     const details = projScreenDetails || await caricaSchermi(true);
     const target = screenEsterno(details);
@@ -772,13 +834,12 @@ let projAlPronto = () => {};
 function apriFinestraSecondoSchermo() {
     if (presentationWindow && !presentationWindow.closed) return true;
     const target = screenEsterno(projScreenDetails);
-    const features = target
-        ? `popup,fullscreen,left=${target.availLeft},top=${target.availTop},width=${target.availWidth},height=${target.availHeight}`
-        : `popup,width=1280,height=720,left=${Math.max(0, window.screen.width - 1280)},top=0`;
+    // mai sullo schermo del computer: senza proiettore non si apre niente
+    if (!target) { avvisoProiettore('nessuno'); return false; }
+    const features = `popup,fullscreen,left=${target.availLeft},top=${target.availTop},width=${target.availWidth},height=${target.availHeight}`;
     presentationWindow = window.open('', 'openWorshipProiezione', features);
-    if (presentationWindow && !target) spostaSuSchermoEsterno(presentationWindow);
     if (!presentationWindow) {
-        alert("Il popup è stato bloccato. Consenti i popup per questo sito e riprova.");
+        avvisoProiettore('bloccato');
         return false;
     }
     presentationWindow.document.open();
@@ -840,8 +901,12 @@ function specAttesa() {
         ? { img, fit: appSettings.attesaFit === 'contain' ? 'contain' : 'cover' }
         : { img: new URL('immagini/icon-512.png', location.href).href, fit: 'logo' };
 }
-function apriSchermoAttesa() {
+async function apriSchermoAttesa() {
     if (Proj.mode === 'screen') return; // c'è già una proiezione: l'immagine tornerà alla fine
+    if (!proiettoreProntoSubito()) {
+        if (await verificaSecondoSchermo()) avvisoProiettore('pronto', () => apriSchermoAttesa());
+        return;
+    }
     const giaAperta = presentationWindow && !presentationWindow.closed;
     const mostra = () => sendToScreen({ type: 'idle', on: true, ...specAttesa() });
     projAlPronto = mostra;
