@@ -971,7 +971,6 @@ function hostProiettore() {
         host.id = 'proiettoreHost';
         host.className = 'proiettore-host';
         host.hidden = true;
-        host.innerHTML = '<iframe title="Proiezione" allow="fullscreen"></iframe>';
         document.body.appendChild(host);
     }
     return host;
@@ -1027,10 +1026,8 @@ function avviaCompanion() {
     companion = true;
     preparaFinestraRegia(regiaWin);
 
-    // 3) la proiezione vera e propria è dentro la pagina a schermo intero
-    const frame = host.querySelector('iframe');
-    frame.srcdoc = buildSecondScreenHtml({ embedded: true });
-    presentationWindow = frame.contentWindow;
+    // 3) la proiezione si disegna direttamente nella pagina a schermo intero
+    presentationWindow = creaSchermoLocale(host);
     const init = () => {
         if (Proj.slides.length) {
             sendToScreen({ type: 'init', slides: Proj.slides.map(slideInnerHtml), index: Proj.live, bg: bgSpec(Proj.bg), blank: Proj.blank, title: Proj.title, style: screenStyle(Proj.style) });
@@ -1047,7 +1044,8 @@ function avviaCompanion() {
         if (e.data.type === 'key') handleProjectionKey(e.data.key);
     };
     window.addEventListener('message', projMessageHandler);
-    setTimeout(init, 400);
+    init();
+    setTimeout(init, 300);
 
     // se il browser rifiuta lo schermo intero si torna alla finestra separata
     Promise.resolve(schermoIntero).catch(() => {
@@ -1062,6 +1060,40 @@ function avviaCompanion() {
     openRegia();
     return true;
 }
+// Schermo del proiettore dentro la pagina: riceve gli stessi messaggi della finestra separata
+// e disegna con paintScreen (come i monitor della regia)
+function creaSchermoLocale(host) {
+    host.innerHTML = '<div class="proj-screen proiettore-screen"><div class="proj-bg"></div><div class="proj-text"></div><div class="proiettore-idle"></div></div>';
+    const screen = host.querySelector('.proj-screen');
+    const idle = host.querySelector('.proiettore-idle');
+    screen._lastHtml = null;
+    const disegna = (animate) => paintScreen(screen, Proj.slides[Proj.live], Proj.bg, Proj.blank, { style: Proj.style, animate, force: !animate });
+    const adatta = () => { if (!host.hidden) fitSlide(screen); };
+    window.addEventListener('resize', adatta);
+    document.addEventListener('fullscreenchange', adatta);
+    return {
+        closed: false,
+        postMessage(d) {
+            if (!d || this.closed) return;
+            if (d.type === 'idle') {
+                if (d.img) {
+                    idle.style.backgroundImage = 'url("' + d.img + '")';
+                    idle.style.backgroundSize = d.fit === 'logo' ? 'min(36vw,36vh)' : (d.fit === 'contain' ? 'contain' : 'cover');
+                }
+                idle.classList.toggle('on', !!d.on);
+                return;
+            }
+            if (d.type === 'fullscreen' || d.type === 'ready') return;
+            disegna(d.type === 'show');
+        },
+        focus() {},
+        close() {
+            this.closed = true;
+            window.removeEventListener('resize', adatta);
+            document.removeEventListener('fullscreenchange', adatta);
+        }
+    };
+}
 function chiudiCompanion() {
     if (!companion) return;
     companion = false;
@@ -1072,7 +1104,8 @@ function chiudiCompanion() {
     if (regiaWin && !regiaWin.closed) regiaWin.close();
     regiaWin = null;
     const host = document.getElementById('proiettoreHost');
-    if (host) { host.hidden = true; host.querySelector('iframe').srcdoc = ''; }
+    if (presentationWindow && presentationWindow.close) presentationWindow.close();
+    if (host) { host.hidden = true; host.innerHTML = ''; }
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     presentationWindow = null;
 }

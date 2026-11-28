@@ -6726,3 +6726,26 @@ body.is-admin .verse-action-buttons {
     font-size: 12.5px;
     line-height: 1.35;
 }
+
+/* Proiettore disegnato direttamente nella pagina a schermo intero */
+.proiettore-host {
+    cursor: none;
+}
+.proiettore-host .proj-screen {
+    position: absolute;
+    inset: 0;
+}
+.proiettore-idle {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    background-color: #000;
+    background-position: center;
+    background-repeat: no-repeat;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.6s ease;
+}
+.proiettore-idle.on {
+    opacity: 1;
+}
