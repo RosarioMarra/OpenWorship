@@ -2886,3 +2886,11 @@ window.shareCurrentHymn = shareCurrentHymn;
 window.toggleMobileMenu = toggleMobileMenu;
 
 renderNotes();
+// Cantici sul computer: la barra di ricerca resta subito sotto il titolo (che è fisso in alto)
+(function altezzaTitoloCantici() {
+    const header = document.querySelector('#hymnsListView .section-header');
+    if (!header || !('ResizeObserver' in window)) return;
+    new ResizeObserver(() => {
+        document.documentElement.style.setProperty('--cantici-header-h', Math.round(header.getBoundingClientRect().height) + 'px');
+    }).observe(header);
+})();

@@ -462,6 +462,7 @@ function setLive(index) {
     if (!Proj.slides.length) return;
     Proj.live = Math.max(0, Math.min(Proj.slides.length - 1, index));
     Proj.preview = Math.min(Proj.slides.length - 1, Proj.live + 1);
+    if (Proj.next && Proj.next.key === Proj.key) Proj.next.sel = Proj.preview;
     if (Proj.mode === 'screen') {
         sendToScreen({ type: 'show', index: Proj.live });
         renderRegia(false, true);
@@ -472,7 +473,38 @@ function setLive(index) {
 
 function setPreview(index) {
     Proj.preview = Math.max(0, Math.min(Proj.slides.length - 1, index));
+    if (Proj.next && Proj.next.key === Proj.key) Proj.next.sel = Proj.preview;
     renderRegia();
+}
+
+// ---------- ANTEPRIMA E DIRETTA (regia come OpenLP) ----------
+// Mette un elemento in anteprima senza toccare quello proiettato
+function mettiInAnteprima(type, title, slides, key) {
+    if (!slides || !slides.length) { showVerseToast('Niente da proiettare'); return; }
+    Proj.next = { key: key || type + '|' + title, type, title, slides, sel: 0 };
+    renderRegia();
+}
+// Manda in diretta l'elemento in anteprima (dalla strofa scelta)
+function mandaInDiretta(sel) {
+    const n = Proj.next;
+    if (!n || Proj.mode !== 'screen') return;
+    const da = Math.max(0, Math.min(n.slides.length - 1, sel === undefined ? n.sel : sel));
+    if (n.key === Proj.key) { setLive(da); return; }
+    Object.assign(Proj, { type: n.type, title: n.title, slides: n.slides, key: n.key, live: da, blank: false });
+    Proj.preview = Math.min(Proj.slides.length - 1, da + 1);
+    Proj.next = { ...n, sel: Proj.preview };
+    sendToScreen({
+        type: 'init',
+        slides: Proj.slides.map(slideInnerHtml),
+        index: Proj.live,
+        bg: bgSpec(Proj.bg),
+        blank: false,
+        title: Proj.title,
+        style: screenStyle(Proj.style)
+    });
+    sendToScreen({ type: 'idle', on: false });
+    document.getElementById('regiaTitle').textContent = Proj.title;
+    renderRegia(true, true);
 }
 
 function setBlank(on) {
@@ -528,7 +560,7 @@ function handleProjectionKey(key) {
         case 'Home': setLive(0); return true;
         case 'End': setLive(Proj.slides.length - 1); return true;
         case 'Enter':
-            if (Proj.mode === 'screen') { setLive(Proj.preview); return true; }
+            if (Proj.mode === 'screen') { mandaInDiretta(); return true; }
             return false;
         case 'b': case 'B': case '.':
             setBlank(!Proj.blank); return true;
@@ -649,8 +681,9 @@ function startProjection(mode, type, title, slides, bg, style) {
     closeProjection({ mantieniSchermo: mode === 'screen' });
     Object.assign(Proj, {
         mode, type, title, slides, live: 0, preview: Math.min(1, slides.length - 1),
-        blank: false, bg, style: style || getProjStyle()
+        blank: false, bg, style: style || getProjStyle(), key: type + '|' + title
     });
+    Proj.next = { key: Proj.key, type, title, slides, sel: Proj.preview };
     appSettings.projBg = bg;
     saveProjStyle(Proj.style);
     ensureProjFonts();
@@ -1057,7 +1090,8 @@ function openRegia() {
     document.getElementById('regiaClose').onclick = terminaProiezione;
     document.getElementById('regiaPrev').onclick = () => setLive(Proj.live - 1);
     document.getElementById('regiaNext').onclick = () => setLive(Proj.live + 1);
-    document.getElementById('regiaGoLive').onclick = () => setLive(Proj.preview);
+    document.getElementById('regiaGoLive').onclick = () => mandaInDiretta();
+    apriLibreriaRegia();
     document.getElementById('regiaBlack').onclick = () => setBlank(!Proj.blank);
     const menu = document.getElementById('regiaSettingsMenu');
     menu.classList.add('hidden');
@@ -1069,34 +1103,192 @@ function openRegia() {
     if (document.fonts) document.fonts.ready.then(() => renderRegia());
 }
 
+function testoDiapositiva(slide) {
+    if (slide.kind === 'avviso') return slide.desc || slide.title;
+    if (slide.kind === 'verse') return slide.body;
+    return (slide.lines || []).join('\n');
+}
+function riempiElencoDiapositive(list, slides, key, onClick, onDbl) {
+    if (list.dataset.key === key && list.children.length === slides.length) return;
+    list.dataset.key = key;
+    list.innerHTML = '';
+    slides.forEach((slide, i) => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'regia-slide';
+        card.innerHTML = `<span class="regia-slide-head"><span class="regia-slide-num">${i + 1}</span><span class="regia-slide-label">${escapeHtml(slide.label || '')}</span><span class="regia-slide-badge"></span></span>
+            <span class="regia-slide-text">${escapeHtml(testoDiapositiva(slide))}</span>`;
+        card.onclick = () => onClick(i);
+        if (onDbl) card.ondblclick = () => onDbl(i);
+        list.appendChild(card);
+    });
+}
+
 function renderRegia(rebuildList, animateLive) {
     if (Proj.mode !== 'screen') return;
-    paintScreen(document.getElementById('regiaPreviewScreen'), Proj.slides[Proj.preview], Proj.bg, false, { style: Proj.style });
+    const next = Proj.next || { key: Proj.key, title: Proj.title, slides: Proj.slides, sel: Proj.preview };
+    paintScreen(document.getElementById('regiaPreviewScreen'), next.slides[next.sel], Proj.bg, false, { style: Proj.style });
     paintScreen(document.getElementById('regiaLiveScreen'), Proj.slides[Proj.live], Proj.bg, Proj.blank, { style: Proj.style, animate: !!animateLive });
     document.getElementById('regiaCounter').textContent = `${Proj.live + 1} / ${Proj.slides.length}`;
     document.getElementById('regiaBlack').classList.toggle('active', Proj.blank);
+    document.getElementById('regiaTitle').textContent = Proj.title;
+    document.getElementById('regiaPreviewTitle').textContent = next.key === Proj.key ? '(stesso elemento)' : next.title;
+    document.getElementById('regiaGoLive').classList.toggle('is-new', next.key !== Proj.key);
 
-    const list = document.getElementById('regiaSlides');
-    if (rebuildList || list.children.length !== Proj.slides.length) {
-        list.innerHTML = '';
-        Proj.slides.forEach((slide, i) => {
-            const card = document.createElement('button');
-            card.type = 'button';
-            card.className = 'regia-slide';
-            card.innerHTML = `<span class="regia-slide-head"><span class="regia-slide-num">${i + 1}</span><span class="regia-slide-label">${escapeHtml(slide.label)}</span><span class="regia-slide-badge"></span></span>
-                <span class="regia-slide-text">${escapeHtml(slide.kind === 'avviso' ? slide.desc : slide.lines.join('\n'))}</span>`;
-            card.onclick = () => setPreview(i);
-            card.ondblclick = () => setLive(i);
-            list.appendChild(card);
+    // anteprima: clic sceglie la strofa, doppio clic la manda in diretta
+    const pList = document.getElementById('regiaPreviewSlides');
+    if (rebuildList) pList.dataset.key = '';
+    riempiElencoDiapositive(pList, next.slides, next.key,
+        (i) => { Proj.next.sel = i; if (Proj.next.key === Proj.key) Proj.preview = i; renderRegia(); },
+        (i) => mandaInDiretta(i));
+    [...pList.children].forEach((card, i) => {
+        card.classList.toggle('is-preview', i === next.sel);
+        card.querySelector('.regia-slide-badge').textContent = i === next.sel ? 'ANTEPRIMA' : '';
+    });
+
+    // diretta: clic mostra subito la strofa
+    const lList = document.getElementById('regiaSlides');
+    if (rebuildList) lList.dataset.key = '';
+    riempiElencoDiapositive(lList, Proj.slides, Proj.key, (i) => setLive(i));
+    [...lList.children].forEach((card, i) => {
+        card.classList.toggle('is-live', i === Proj.live);
+        card.querySelector('.regia-slide-badge').textContent = i === Proj.live ? 'IN DIRETTA' : '';
+    });
+    const liveCard = lList.children[Proj.live];
+    if (liveCard) liveCard.scrollIntoView({ block: 'nearest', behavior: rebuildList ? 'auto' : 'smooth' });
+}
+
+// ---------- LIBRERIA DELLA REGIA (cantici, servizi, Bibbia, avvisi) ----------
+let regiaLibTab = 'cantici';
+let regiaLibQuery = '';
+function apriLibreriaRegia() {
+    const lib = document.getElementById('regiaLibrary');
+    if (!lib) return;
+    lib.querySelectorAll('[data-lib]').forEach(b => {
+        b.onclick = () => { regiaLibTab = b.dataset.lib; renderLibreriaRegia(); };
+    });
+    renderLibreriaRegia();
+}
+function voceLibreria(titolo, sotto, onClick, onDbl) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'regia-lib-item';
+    b.innerHTML = `<span class="regia-lib-title">${escapeHtml(titolo)}</span>${sotto ? `<span class="regia-lib-sub">${escapeHtml(sotto)}</span>` : ''}`;
+    b.onclick = onClick;
+    if (onDbl) b.ondblclick = onDbl;
+    return b;
+}
+function anteprimaCantico(id, inDiretta) {
+    const hymn = hymnsDB.find(x => String(x.id) === String(id));
+    if (!hymn) return;
+    mettiInAnteprima('cantico', hymn.title, buildSlides('cantico', hymn.id), 'cantico|' + hymn.id);
+    if (inDiretta) mandaInDiretta(0);
+}
+function renderLibreriaRegia() {
+    const lib = document.getElementById('regiaLibrary');
+    const body = document.getElementById('regiaLibBody');
+    if (!lib || !body) return;
+    lib.querySelectorAll('[data-lib]').forEach(b => b.classList.toggle('active', b.dataset.lib === regiaLibTab));
+    body.innerHTML = '';
+
+    if (regiaLibTab === 'cantici') {
+        const input = document.createElement('input');
+        input.type = 'search';
+        input.className = 'apple-select field regia-lib-search';
+        input.placeholder = 'Cerca per titolo, numero o parole';
+        input.value = regiaLibQuery;
+        const list = document.createElement('div');
+        list.className = 'regia-lib-list';
+        const disegna = () => {
+            regiaLibQuery = input.value;
+            const q = normalizeSearch(input.value.trim());
+            const trovati = hymnsDB
+                .filter(x => !q || normalizeSearch(x.title).includes(q) || normalizeSearch(x.content).includes(q))
+                .sort((a, b) => String(a.title).localeCompare(String(b.title), 'it', { numeric: true }))
+                .slice(0, 80);
+            list.innerHTML = '';
+            if (!trovati.length) { list.innerHTML = '<p class="regia-lib-empty">Nessun cantico trovato</p>'; return; }
+            trovati.forEach(x => list.appendChild(voceLibreria(x.title, '', () => anteprimaCantico(x.id), () => anteprimaCantico(x.id, true))));
+        };
+        input.oninput = disegna;
+        body.append(input, list);
+        disegna();
+        setTimeout(() => input.focus(), 50);
+    }
+
+    if (regiaLibTab === 'servizi') {
+        const oggi = new Date().toISOString().slice(0, 10);
+        const elenco = (typeof scaletteDB !== 'undefined' ? scaletteDB : []);
+        const prossimi = elenco.filter(s => s.data >= oggi).sort((a, b) => a.data.localeCompare(b.data));
+        const passati = elenco.filter(s => s.data < oggi).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 5);
+        if (!elenco.length) body.innerHTML = '<p class="regia-lib-empty">Nessun servizio</p>';
+        [...prossimi, ...passati].forEach(s => {
+            const box = document.createElement('div');
+            box.className = 'regia-lib-service';
+            box.innerHTML = `<div class="regia-lib-service-head">${escapeHtml(s.titolo || 'Servizio')} <small>${escapeHtml(dataLunga(s.data))}</small></div>`;
+            (s.voci || []).forEach((v, i) => {
+                const hymn = hymnsDB.find(x => String(x.id) === String(v.cantico_id));
+                const et = etichettaInfo(v.etichetta);
+                box.appendChild(voceLibreria(`${i + 1}. ${hymn ? hymn.title : 'Cantico non disponibile'}`, et.nome,
+                    () => anteprimaCantico(v.cantico_id), () => anteprimaCantico(v.cantico_id, true)));
+            });
+            body.appendChild(box);
         });
     }
-    [...list.children].forEach((card, i) => {
-        card.classList.toggle('is-live', i === Proj.live);
-        card.classList.toggle('is-preview', i === Proj.preview && i !== Proj.live);
-        card.querySelector('.regia-slide-badge').textContent = i === Proj.live ? 'IN DIRETTA' : (i === Proj.preview ? 'ANTEPRIMA' : '');
-    });
-    const liveCard = list.children[Proj.live];
-    if (liveCard && !rebuildList) liveCard.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+
+    if (regiaLibTab === 'bibbia') {
+        const form = document.createElement('form');
+        form.className = 'regia-lib-bible';
+        form.innerHTML = `
+            <select class="apple-select field" name="libro">${bibleBooks.map(b => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('')}</select>
+            <div class="regia-lib-bible-row">
+                <input class="apple-select field" name="capitolo" type="number" min="1" placeholder="Capitolo" required>
+                <input class="apple-select field" name="versi" placeholder="Versetti (es. 16-18)">
+            </div>
+            <button type="submit" class="btn-apple"><i class="ri-eye-line"></i> Metti in anteprima</button>
+            <p class="regia-lib-empty">Senza versetti si prepara tutto il capitolo. Doppio clic sul pulsante: subito in diretta.</p>`;
+        if (typeof bibleChapterInfo !== 'undefined' && bibleChapterInfo) {
+            form.libro.value = String(bibleChapterInfo.bookId);
+            form.capitolo.value = bibleChapterInfo.chapter;
+        }
+        const prepara = async (inDiretta) => {
+            const bookId = form.libro.value;
+            const cap = parseInt(form.capitolo.value, 10);
+            if (!cap) return;
+            const libro = bibleBooks.find(b => String(b.id) === String(bookId));
+            const version = document.getElementById('bibleVersion')?.value || 'NR06';
+            const versionName = document.querySelector(`#bibleVersion option[value="${version}"]`)?.textContent || '';
+            try {
+                const data = await fetchBibleData(version, bookId, cap);
+                const m = form.versi.value.trim().match(/^(\d+)\s*(?:[-–]\s*(\d+))?$/);
+                const da = m ? +m[1] : 1, a = m ? +(m[2] || m[1]) : Infinity;
+                const verses = data.filter(v => +v.verse >= da && +v.verse <= a)
+                    .map(v => ({ num: v.verse, text: splitBibleVerse(v).text }));
+                const rif = `${libro.name} ${cap}${m ? ':' + da + (a !== da ? '-' + a : '') : ''}`;
+                mettiInAnteprima('bibbia', rif, buildSlides('bibbia', null, { verses, book: libro.name, chapter: cap, version: versionName }), 'bibbia|' + rif);
+                if (inDiretta) mandaInDiretta(0);
+            } catch (e) {
+                showVerseToast('Testo non disponibile');
+            }
+        };
+        form.onsubmit = (e) => { e.preventDefault(); prepara(false); };
+        form.querySelector('button').ondblclick = (e) => { e.preventDefault(); prepara(true); };
+        body.appendChild(form);
+    }
+
+    if (regiaLibTab === 'avvisi') {
+        const list = document.createElement('div');
+        list.className = 'regia-lib-list';
+        list.appendChild(voceLibreria('Tutti gli avvisi', avvisiDB.length + ' avvisi',
+            () => mettiInAnteprima('avvisi', 'Avvisi', buildSlides('avvisi'), 'avvisi|tutti'),
+            () => { mettiInAnteprima('avvisi', 'Avvisi', buildSlides('avvisi'), 'avvisi|tutti'); mandaInDiretta(0); }));
+        [...avvisiDB].sort((a, b) => new Date(a.date) - new Date(b.date)).forEach(a => {
+            const quando = new Date(a.date).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
+            const metti = () => mettiInAnteprima('avvisi', a.title, buildSlides('avvisi', null, { avvisoId: a.id }), 'avviso|' + a.id);
+            list.appendChild(voceLibreria(a.title, quando, metti, () => { metti(); mandaInDiretta(0); }));
+        });
+        body.appendChild(list);
+    }
 }
 
 window.askPresentationMode = askPresentationMode;

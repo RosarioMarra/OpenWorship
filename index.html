@@ -797,30 +797,45 @@
             </div>
         </div>
         <div class="regia-body">
-            <div class="regia-stage">
-                <div class="regia-monitors">
-                    <div class="regia-monitor">
-                        <div class="regia-monitor-label">Anteprima <span class="regia-hint">Invio = in diretta</span></div>
-                        <div class="proj-screen regia-screen" id="regiaPreviewScreen"><div class="proj-bg"></div><div class="proj-text"></div></div>
-                    </div>
-                    <div class="regia-monitor is-live">
-                        <div class="regia-monitor-label"><b>In diretta</b> <span id="regiaCounter">1 / 1</span></div>
-                        <div class="proj-screen regia-screen" id="regiaLiveScreen"><div class="proj-bg"></div><div class="proj-text"></div></div>
-                    </div>
+            <!-- Libreria: cantici, servizi, Bibbia, avvisi (si prepara l'anteprima senza toccare la diretta) -->
+            <aside class="regia-library" id="regiaLibrary">
+                <div class="segmented regia-lib-tabs">
+                    <button type="button" class="favorites-tab active" data-lib="cantici">Cantici</button>
+                    <button type="button" class="favorites-tab" data-lib="servizi">Servizi</button>
+                    <button type="button" class="favorites-tab" data-lib="bibbia">Bibbia</button>
+                    <button type="button" class="favorites-tab" data-lib="avvisi">Avvisi</button>
+                </div>
+                <div class="regia-lib-body" id="regiaLibBody"></div>
+            </aside>
+            <!-- Anteprima -->
+            <section class="regia-col">
+                <div class="regia-monitor">
+                    <div class="regia-monitor-label">Anteprima <span class="regia-hint" id="regiaPreviewTitle"></span></div>
+                    <div class="proj-screen regia-screen" id="regiaPreviewScreen"><div class="proj-bg"></div><div class="proj-text"></div></div>
+                </div>
+                <button class="btn-apple regia-golive" id="regiaGoLive" title="Invio"><i class="ri-broadcast-line"></i> Manda in diretta</button>
+                <div class="regia-list-head">
+                    <span class="field-label">IN ANTEPRIMA</span>
+                    <span class="regia-help">Clic: scegli · Doppio clic: in diretta</span>
+                </div>
+                <div class="regia-slides" id="regiaPreviewSlides"></div>
+            </section>
+            <!-- In diretta -->
+            <section class="regia-col">
+                <div class="regia-monitor is-live">
+                    <div class="regia-monitor-label"><b>In diretta</b> <span id="regiaCounter">1 / 1</span></div>
+                    <div class="proj-screen regia-screen" id="regiaLiveScreen"><div class="proj-bg"></div><div class="proj-text"></div></div>
                 </div>
                 <div class="regia-controls">
                     <button class="btn-secondary" id="regiaPrev" title="Freccia sinistra"><i class="ri-arrow-left-s-line"></i><span>Precedente</span></button>
-                    <button class="btn-apple regia-golive" id="regiaGoLive" title="Invio"><i class="ri-broadcast-line"></i> In diretta</button>
                     <button class="btn-secondary" id="regiaNext" title="Freccia destra"><span>Successiva</span><i class="ri-arrow-right-s-line"></i></button>
                 </div>
-            </div>
-            <div class="regia-list">
                 <div class="regia-list-head">
-                    <span class="field-label">STROFE</span>
-                    <span class="regia-help">Clic: anteprima · Doppio clic: in diretta</span>
+                    <span class="field-label">IN DIRETTA</span>
+                    <span class="regia-help">Clic: mostra subito</span>
                 </div>
                 <div class="regia-slides" id="regiaSlides"></div>
-            </div>
+            </section>
         </div>
     </div>
 
