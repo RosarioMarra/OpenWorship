@@ -515,6 +515,11 @@ function screenStyle(style) {
 // ---------- TASTIERA ----------
 function handleProjectionKey(key) {
     if (!Proj.mode) return false;
+    // schermo di attesa: Esc chiude del tutto il secondo schermo, gli altri tasti non fanno niente
+    if (Proj.mode === 'idle') {
+        if (key === 'Escape') { closeProjection(); return true; }
+        return false;
+    }
     switch (key) {
         case 'ArrowRight': case 'ArrowDown': case 'PageDown': case ' ': case 'Spacebar':
             setLive(Proj.live + 1); return true;
@@ -528,7 +533,9 @@ function handleProjectionKey(key) {
         case 'b': case 'B': case '.':
             setBlank(!Proj.blank); return true;
         case 'Escape':
+            // termina la proiezione (sul proiettore torna l'immagine di attesa, se attiva)
             if (Proj.mode === 'local') { closeProjection(); return true; }
+            if (Proj.mode === 'screen') { terminaProiezione(); return true; }
             return false;
     }
     return false;
@@ -850,7 +857,7 @@ function apriFinestraSecondoSchermo() {
     projMessageHandler = (e) => {
         if (!presentationWindow || e.source !== presentationWindow || !e.data) return;
         if (e.data.type === 'ready') projAlPronto();
-        if (e.data.type === 'key' && Proj.mode === 'screen') handleProjectionKey(e.data.key);
+        if (e.data.type === 'key' && (Proj.mode === 'screen' || Proj.mode === 'idle')) handleProjectionKey(e.data.key);
     };
     window.addEventListener('message', projMessageHandler);
     clearInterval(projCloseChecker);
@@ -958,7 +965,7 @@ function buildSecondScreenHtml() {
 </style></head>
 <body>
 <div class="proj-screen" id="screen"><div class="proj-bg" id="bg"></div><div class="proj-text" id="text"></div></div>
-<div class="hint" id="hint">Clic: schermo intero · Esc: esci · Frecce: cambia strofa</div>
+<div class="hint" id="hint">Frecce: cambia strofa · Esc: termina la proiezione</div>
 <div class="idle" id="idle"></div>
 <div class="fs-ask" id="fsAsk">Clicca una volta per lo schermo intero</div>
 <script>
