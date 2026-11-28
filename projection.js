@@ -503,7 +503,7 @@ function mandaInDiretta(sel) {
         style: screenStyle(Proj.style)
     });
     sendToScreen({ type: 'idle', on: false });
-    document.getElementById('regiaTitle').textContent = Proj.title;
+    RD().getElementById('regiaTitle').textContent = Proj.title;
     renderRegia(true, true);
 }
 
@@ -678,6 +678,12 @@ function askPresentationMode(type, hymnId = null, extra = {}) {
 }
 
 function startProjection(mode, type, title, slides, bg, style) {
+    // regia già aperta in modo companion: l'elemento va direttamente in diretta
+    if (mode === 'screen' && companion) {
+        mettiInAnteprima(type, title, slides, type + '|' + title);
+        mandaInDiretta(0);
+        return;
+    }
     closeProjection({ mantieniSchermo: mode === 'screen' });
     Object.assign(Proj, {
         mode, type, title, slides, live: 0, preview: Math.min(1, slides.length - 1),
@@ -688,10 +694,27 @@ function startProjection(mode, type, title, slides, bg, style) {
     saveProjStyle(Proj.style);
     ensureProjFonts();
     if (mode === 'local') openLocalPresentation();
-    else openSecondScreen();
+    else if (!(companionPossibile() && avviaCompanion())) openSecondScreen();
 }
 
 function closeProjection(opts = {}) {
+    if (companion) {
+        if (opts.mantieniSchermo && Proj.slides.length) {
+            // fine dell'elemento: sul proiettore l'immagine di attesa, la regia resta aperta
+            sendToScreen({ type: 'idle', on: true, ...specAttesa() });
+            Object.assign(Proj, { slides: [], key: null, live: 0, preview: 0, blank: false, title: 'Schermo di attesa' });
+            renderRegia(true);
+            return;
+        }
+        chiudiCompanion();
+        clearInterval(projCloseChecker);
+        document.getElementById('presentationOverlay').classList.add('hidden');
+        document.getElementById('regiaPanel').classList.add('hidden');
+        document.body.classList.remove('regia-open');
+        Proj.mode = null;
+        aggiornaPillAttesa();
+        return;
+    }
     // Con lo schermo di attesa la finestra resta aperta e mostra l'immagine
     const mantieni = !!opts.mantieniSchermo && presentationWindow && !presentationWindow.closed;
     if (mantieni) {
@@ -702,7 +725,7 @@ function closeProjection(opts = {}) {
         clearInterval(projCloseChecker);
     }
     document.getElementById('presentationOverlay').classList.add('hidden');
-    document.getElementById('regiaPanel').classList.add('hidden');
+    RD().getElementById('regiaPanel').classList.add('hidden');
     document.body.classList.remove('regia-open');
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     Proj.mode = mantieni ? 'idle' : null;
@@ -710,7 +733,7 @@ function closeProjection(opts = {}) {
 }
 // Fine della proiezione dalla regia: se c'è lo schermo di attesa si torna all'immagine
 function terminaProiezione() {
-    closeProjection({ mantieniSchermo: Proj.mode === 'screen' && attesaAttiva() });
+    closeProjection({ mantieniSchermo: Proj.mode === 'screen' && attesaAttiva() && Proj.slides.length > 0 });
 }
 // Compatibilità con i richiami esistenti
 function hideRemoteBar() { if (Proj.mode === 'screen') closeProjection(); }
@@ -925,6 +948,139 @@ function openSecondScreen() {
     openRegia();
 }
 
+// ---------- PROIEZIONE "COMPANION" (schermo intero automatico) ----------
+// Con un solo clic su Proietta: la pagina dell'app va a schermo intero sul proiettore
+// (mostra la proiezione) e la regia si apre in una finestra sullo schermo del computer.
+// Funziona in Chrome ed Edge con il permesso "gestione finestre"; se il browser non lo
+// consente si torna alla finestra separata classica.
+let companion = false;
+let regiaWin = null;
+let regiaPanelRef = null;
+let regiaPosto = null;
+function RD() {
+    return companion && regiaWin && !regiaWin.closed ? regiaWin.document : document;
+}
+function companionPossibile() {
+    return proiettoreProntoSubito() && !!projScreenDetails && !!projScreenDetails.currentScreen &&
+        typeof Element.prototype.requestFullscreen === 'function';
+}
+function hostProiettore() {
+    let host = document.getElementById('proiettoreHost');
+    if (!host) {
+        host = document.createElement('div');
+        host.id = 'proiettoreHost';
+        host.className = 'proiettore-host';
+        host.hidden = true;
+        host.innerHTML = '<iframe title="Proiezione" allow="fullscreen"></iframe>';
+        document.body.appendChild(host);
+    }
+    return host;
+}
+function preparaFinestraRegia(win) {
+    const d = win.document;
+    d.open();
+    d.write(`<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><title>Regia · Open Worship</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
+<link href="${PROJ_FONTS_URL}" rel="stylesheet">
+<link rel="stylesheet" href="${new URL('style.css', location.href).href}">
+<link href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" rel="stylesheet">
+<style>${PROJ_SHARED_CSS}
+body{margin:0;background:var(--bg-app)}
+.regia-panel{position:fixed;inset:0}</style></head><body></body></html>`);
+    d.close();
+    [...document.documentElement.attributes].forEach(a => { if (a.name !== 'lang') d.documentElement.setAttribute(a.name, a.value); });
+    d.body.className = document.body.className;
+    const panel = document.getElementById('regiaPanel');
+    regiaPanelRef = panel;
+    regiaPosto = { parent: panel.parentNode, next: panel.nextSibling };
+    d.body.appendChild(d.adoptNode(panel));
+    d.addEventListener('keydown', (e) => {
+        const tag = d.activeElement && d.activeElement.tagName;
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (handleProjectionKey(e.key)) e.preventDefault();
+    });
+    // clic fuori dal menu delle impostazioni: si chiude
+    d.addEventListener('click', () => {
+        const menu = d.getElementById('regiaSettingsMenu');
+        if (menu && !menu.classList.contains('hidden')) d.getElementById('regiaSettingsBtn').click();
+    });
+}
+function avviaCompanion() {
+    const target = screenEsterno(projScreenDetails);
+    const qui = projScreenDetails.currentScreen;
+    if (!target || !qui) return false;
+    const host = hostProiettore();
+    host.hidden = false;
+    // 1) la pagina va a schermo intero sul proiettore (usa il clic su Proietta)
+    let schermoIntero;
+    try { schermoIntero = host.requestFullscreen({ screen: target, navigationUI: 'hide' }); }
+    catch (e) { host.hidden = true; return false; }
+    // 2) nello stesso clic, la regia sullo schermo del computer
+    regiaWin = window.open('', 'openWorshipRegia',
+        `popup,left=${qui.availLeft},top=${qui.availTop},width=${qui.availWidth},height=${qui.availHeight}`);
+    if (!regiaWin) {
+        host.hidden = true;
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        return false;
+    }
+    companion = true;
+    preparaFinestraRegia(regiaWin);
+
+    // 3) la proiezione vera e propria è dentro la pagina a schermo intero
+    const frame = host.querySelector('iframe');
+    frame.srcdoc = buildSecondScreenHtml({ embedded: true });
+    presentationWindow = frame.contentWindow;
+    const init = () => {
+        if (Proj.slides.length) {
+            sendToScreen({ type: 'init', slides: Proj.slides.map(slideInnerHtml), index: Proj.live, bg: bgSpec(Proj.bg), blank: Proj.blank, title: Proj.title, style: screenStyle(Proj.style) });
+            sendToScreen({ type: 'idle', on: false });
+        } else {
+            sendToScreen({ type: 'idle', on: true, ...specAttesa() });
+        }
+    };
+    projAlPronto = init;
+    window.removeEventListener('message', projMessageHandler);
+    projMessageHandler = (e) => {
+        if (!presentationWindow || e.source !== presentationWindow || !e.data) return;
+        if (e.data.type === 'ready') projAlPronto();
+        if (e.data.type === 'key') handleProjectionKey(e.data.key);
+    };
+    window.addEventListener('message', projMessageHandler);
+    setTimeout(init, 400);
+
+    // se il browser rifiuta lo schermo intero si torna alla finestra separata
+    Promise.resolve(schermoIntero).catch(() => {
+        chiudiCompanion();
+        Proj.mode = 'screen';
+        openSecondScreen();
+    });
+    clearInterval(projCloseChecker);
+    projCloseChecker = setInterval(() => {
+        if (companion && (!regiaWin || regiaWin.closed)) closeProjection();
+    }, 700);
+    openRegia();
+    return true;
+}
+function chiudiCompanion() {
+    if (!companion) return;
+    companion = false;
+    if (regiaPanelRef && regiaPosto) {
+        const panel = document.adoptNode(regiaPanelRef);
+        regiaPosto.parent.insertBefore(panel, regiaPosto.next && regiaPosto.next.parentNode === regiaPosto.parent ? regiaPosto.next : null);
+    }
+    if (regiaWin && !regiaWin.closed) regiaWin.close();
+    regiaWin = null;
+    const host = document.getElementById('proiettoreHost');
+    if (host) { host.hidden = true; host.querySelector('iframe').srcdoc = ''; }
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    presentationWindow = null;
+}
+// uscita dallo schermo intero (es. Esc sul proiettore): fine della proiezione
+document.addEventListener('fullscreenchange', () => {
+    if (companion && !document.fullscreenElement) closeProjection();
+});
+
 // ---------- SCHERMO DI ATTESA (solo computer) ----------
 // Quando non si proietta niente il secondo schermo mostra un'immagine:
 // quella scelta nelle impostazioni, oppure il logo dell'app.
@@ -946,6 +1102,12 @@ async function apriSchermoAttesa() {
     if (!proiettoreProntoSubito()) {
         if (await verificaSecondoSchermo()) avvisoProiettore('pronto', () => apriSchermoAttesa());
         return;
+    }
+    if (companionPossibile() && !companion) {
+        Object.assign(Proj, { mode: 'screen', type: null, title: 'Schermo di attesa', slides: [], live: 0, preview: 0, key: null, blank: false, bg: appSettings.projBg || 'black', style: getProjStyle() });
+        Proj.next = null;
+        if (avviaCompanion()) return;
+        Proj.mode = null;
     }
     const giaAperta = presentationWindow && !presentationWindow.closed;
     const mostra = () => sendToScreen({ type: 'idle', on: true, ...specAttesa() });
@@ -972,7 +1134,7 @@ function aggiornaPillAttesa() {
     }
 }
 
-function buildSecondScreenHtml() {
+function buildSecondScreenHtml(opts = {}) {
     return `<!DOCTYPE html>
 <html lang="it"><head><meta charset="UTF-8"><title>Open Worship - Proiezione</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
@@ -1002,6 +1164,7 @@ function buildSecondScreenHtml() {
 <div class="idle" id="idle"></div>
 <div class="fs-ask" id="fsAsk">Clicca una volta per lo schermo intero</div>
 <script>
+  var host = window.opener || window.parent, EMBEDDED = ${opts.embedded ? 'true' : 'false'};
   var slides = [], parentOrigin = '*', current = -1, timer = null;
   var st = { font: '', weight: '700', upper: false, scale: 1, transition: 'fade', duration: 600 };
   var screenEl = document.getElementById('screen');
@@ -1036,7 +1199,7 @@ function buildSecondScreenHtml() {
     timer = setTimeout(insert, Math.round(dur * 0.45));
   }
   window.addEventListener('message', function(e){
-    if (e.source !== window.opener || !e.data) return;
+    if (e.source !== host || !e.data) return;
     var d = e.data;
     if (d.type === 'init') {
       parentOrigin = e.origin && e.origin !== 'null' ? e.origin : '*';
@@ -1061,21 +1224,23 @@ function buildSecondScreenHtml() {
   });
   // Schermo intero: si prova da sola; se il browser vuole un clic, lo si chiede ben visibile
   var fsAsk = document.getElementById('fsAsk');
-  function updateFsAsk(){ fsAsk.classList.toggle('show', !document.fullscreenElement); }
+  function updateFsAsk(){ fsAsk.classList.toggle('show', !EMBEDDED && !document.fullscreenElement); }
   function goFullscreen(){
+    if (EMBEDDED) return;
     if (document.fullscreenElement || !document.documentElement.requestFullscreen) { updateFsAsk(); return; }
     document.documentElement.requestFullscreen().then(updateFsAsk, updateFsAsk);
   }
   document.addEventListener('fullscreenchange', updateFsAsk);
-  document.addEventListener('click', function(){ if (!document.fullscreenElement) goFullscreen(); });
+  document.addEventListener('click', function(){ if (!EMBEDDED && !document.fullscreenElement) goFullscreen(); });
   document.addEventListener('keydown', function(e){
     if (e.key === 'F11') return;
-    if (window.opener) { window.opener.postMessage({ type: 'key', key: e.key }, parentOrigin); e.preventDefault(); }
+    if (host && host !== window) { host.postMessage({ type: 'key', key: e.key }, parentOrigin); e.preventDefault(); }
   });
   window.addEventListener('resize', fit);
   if (document.fonts) document.fonts.ready.then(fit);
+  if (EMBEDDED) document.getElementById('hint').style.display = 'none';
   setTimeout(function(){ document.getElementById('hint').style.opacity = 0; }, 5000);
-  if (window.opener) window.opener.postMessage({ type: 'ready' }, '*');
+  if (host && host !== window) host.postMessage({ type: 'ready' }, '*');
   setTimeout(goFullscreen, 150);
 <\/script>
 </body></html>`;
@@ -1083,22 +1248,22 @@ function buildSecondScreenHtml() {
 
 // ---------- REGIA ----------
 function openRegia() {
-    const panel = document.getElementById('regiaPanel');
+    const panel = RD().getElementById('regiaPanel');
     panel.classList.remove('hidden');
     document.body.classList.add('regia-open');
-    document.getElementById('regiaTitle').textContent = Proj.title;
-    document.getElementById('regiaClose').onclick = terminaProiezione;
-    document.getElementById('regiaPrev').onclick = () => setLive(Proj.live - 1);
-    document.getElementById('regiaNext').onclick = () => setLive(Proj.live + 1);
-    document.getElementById('regiaGoLive').onclick = () => mandaInDiretta();
+    RD().getElementById('regiaTitle').textContent = Proj.title;
+    RD().getElementById('regiaClose').onclick = terminaProiezione;
+    RD().getElementById('regiaPrev').onclick = () => setLive(Proj.live - 1);
+    RD().getElementById('regiaNext').onclick = () => setLive(Proj.live + 1);
+    RD().getElementById('regiaGoLive').onclick = () => mandaInDiretta();
     apriLibreriaRegia();
-    document.getElementById('regiaBlack').onclick = () => setBlank(!Proj.blank);
-    const menu = document.getElementById('regiaSettingsMenu');
+    RD().getElementById('regiaBlack').onclick = () => setBlank(!Proj.blank);
+    const menu = RD().getElementById('regiaSettingsMenu');
     menu.classList.add('hidden');
-    bindPopover(document.getElementById('regiaSettingsBtn'), menu, () =>
+    bindPopover(RD().getElementById('regiaSettingsBtn'), menu, () =>
         renderProjSettings(menu, Proj.bg, Proj.style, setProjBackground, (style) => setProjStyle(style)));
-    document.getElementById('regiaPreviewScreen')._lastHtml = null;
-    document.getElementById('regiaLiveScreen')._lastHtml = null;
+    RD().getElementById('regiaPreviewScreen')._lastHtml = null;
+    RD().getElementById('regiaLiveScreen')._lastHtml = null;
     renderRegia(true);
     if (document.fonts) document.fonts.ready.then(() => renderRegia());
 }
@@ -1127,16 +1292,16 @@ function riempiElencoDiapositive(list, slides, key, onClick, onDbl) {
 function renderRegia(rebuildList, animateLive) {
     if (Proj.mode !== 'screen') return;
     const next = Proj.next || { key: Proj.key, title: Proj.title, slides: Proj.slides, sel: Proj.preview };
-    paintScreen(document.getElementById('regiaPreviewScreen'), next.slides[next.sel], Proj.bg, false, { style: Proj.style });
-    paintScreen(document.getElementById('regiaLiveScreen'), Proj.slides[Proj.live], Proj.bg, Proj.blank, { style: Proj.style, animate: !!animateLive });
-    document.getElementById('regiaCounter').textContent = `${Proj.live + 1} / ${Proj.slides.length}`;
-    document.getElementById('regiaBlack').classList.toggle('active', Proj.blank);
-    document.getElementById('regiaTitle').textContent = Proj.title;
-    document.getElementById('regiaPreviewTitle').textContent = next.key === Proj.key ? '(stesso elemento)' : next.title;
-    document.getElementById('regiaGoLive').classList.toggle('is-new', next.key !== Proj.key);
+    paintScreen(RD().getElementById('regiaPreviewScreen'), next.slides[next.sel], Proj.bg, false, { style: Proj.style });
+    paintScreen(RD().getElementById('regiaLiveScreen'), Proj.slides[Proj.live], Proj.bg, Proj.blank, { style: Proj.style, animate: !!animateLive });
+    RD().getElementById('regiaCounter').textContent = Proj.slides.length ? `${Proj.live + 1} / ${Proj.slides.length}` : 'schermo di attesa';
+    RD().getElementById('regiaBlack').classList.toggle('active', Proj.blank);
+    RD().getElementById('regiaTitle').textContent = Proj.title;
+    RD().getElementById('regiaPreviewTitle').textContent = next.key === Proj.key ? '(stesso elemento)' : next.title;
+    RD().getElementById('regiaGoLive').classList.toggle('is-new', next.key !== Proj.key);
 
     // anteprima: clic sceglie la strofa, doppio clic la manda in diretta
-    const pList = document.getElementById('regiaPreviewSlides');
+    const pList = RD().getElementById('regiaPreviewSlides');
     if (rebuildList) pList.dataset.key = '';
     riempiElencoDiapositive(pList, next.slides, next.key,
         (i) => { Proj.next.sel = i; if (Proj.next.key === Proj.key) Proj.preview = i; renderRegia(); },
@@ -1147,7 +1312,7 @@ function renderRegia(rebuildList, animateLive) {
     });
 
     // diretta: clic mostra subito la strofa
-    const lList = document.getElementById('regiaSlides');
+    const lList = RD().getElementById('regiaSlides');
     if (rebuildList) lList.dataset.key = '';
     riempiElencoDiapositive(lList, Proj.slides, Proj.key, (i) => setLive(i));
     [...lList.children].forEach((card, i) => {
@@ -1162,7 +1327,7 @@ function renderRegia(rebuildList, animateLive) {
 let regiaLibTab = 'cantici';
 let regiaLibQuery = '';
 function apriLibreriaRegia() {
-    const lib = document.getElementById('regiaLibrary');
+    const lib = RD().getElementById('regiaLibrary');
     if (!lib) return;
     lib.querySelectorAll('[data-lib]').forEach(b => {
         b.onclick = () => { regiaLibTab = b.dataset.lib; renderLibreriaRegia(); };
@@ -1185,8 +1350,8 @@ function anteprimaCantico(id, inDiretta) {
     if (inDiretta) mandaInDiretta(0);
 }
 function renderLibreriaRegia() {
-    const lib = document.getElementById('regiaLibrary');
-    const body = document.getElementById('regiaLibBody');
+    const lib = RD().getElementById('regiaLibrary');
+    const body = RD().getElementById('regiaLibBody');
     if (!lib || !body) return;
     lib.querySelectorAll('[data-lib]').forEach(b => b.classList.toggle('active', b.dataset.lib === regiaLibTab));
     body.innerHTML = '';
@@ -1213,7 +1378,8 @@ function renderLibreriaRegia() {
         input.oninput = disegna;
         body.append(input, list);
         disegna();
-        setTimeout(() => input.focus(), 50);
+        // niente cursore automatico nella ricerca: le frecce devono cambiare strofa
+        input.onkeydown = (e) => { if (e.key === 'Escape') input.blur(); };
     }
 
     if (regiaLibTab === 'servizi') {

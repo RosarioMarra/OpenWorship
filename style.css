@@ -6665,3 +6665,20 @@ body.is-admin .verse-action-buttons {
         display: none;
     }
 }
+
+/* Proiezione "companion": la pagina a schermo intero sul proiettore mostra solo questo */
+.proiettore-host {
+    position: fixed;
+    inset: 0;
+    z-index: 30000;
+    background: #000;
+}
+.proiettore-host[hidden] {
+    display: none;
+}
+.proiettore-host iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+}
