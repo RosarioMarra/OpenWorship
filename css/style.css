@@ -668,10 +668,11 @@ textarea.apple-select {
 .mobile-section-logo {
     display: none;
     flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    object-fit: cover;
+    align-self: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 24%;
+    object-fit: contain;
     box-shadow: 0 2px 8px rgba(16, 24, 40, 0.14);
 }
 .section-title {
@@ -4145,8 +4146,11 @@ body.is-admin .admins-panel { display: block; }
         font-size: 12px;
     }
     #dashboard .mobile-section-logo {
-        width: 28px;
-        height: 28px;
+        width: 48px;
+        height: 48px;
+    }
+    .section-title-wrapper {
+        gap: 12px;
     }
     .dash {
         gap: 10px;
