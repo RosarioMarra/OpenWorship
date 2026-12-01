@@ -1636,12 +1636,13 @@ function escapeXml(unsafe) {
 }
 
 // --- IMPOSTAZIONI APP (salvate sul dispositivo) ---
-// Accordi: funzione pronta ma in pausa finché i cantici non hanno gli accordi.
-// Per attivarla basta mettere true.
-const CHORDS_ENABLED = false;
+// Accordi: visibili a tutti nei cantici che li hanno (si possono nascondere
+// dalle impostazioni). Nei cantici senza accordi chi legge non vede niente,
+// gli amministratori vedono "Aggiungi accordi".
+const CHORDS_ENABLED = true;
 if (!CHORDS_ENABLED) document.body.classList.add('chords-coming-soon');
 
-const DEFAULT_SETTINGS = { theme: 'auto', chordsOn: false, notation: 'it', fontSize: 18, wakeLock: true, metroSound: true, scrollSpeed: 3, toolsOpen: false, hymnColumns: false };
+const DEFAULT_SETTINGS = { theme: 'auto', chordsOn: true, notation: 'it', fontSize: 18, wakeLock: true, metroSound: true, scrollSpeed: 3, toolsOpen: false, hymnColumns: false };
 
 function applyTheme() {
     const root = document.documentElement;
@@ -1650,6 +1651,15 @@ function applyTheme() {
 }
 let appSettings = { ...DEFAULT_SETTINGS };
 try { appSettings = { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem('appSettings')) || {}) }; } catch (e) { /* valori predefiniti */ }
+// Quando gli accordi erano "In arrivo" l'interruttore era spento e nascosto:
+// all'arrivo degli accordi si accendono una volta per tutti
+try {
+    if (!localStorage.getItem('owAccordiAttivi')) {
+        appSettings.chordsOn = true;
+        localStorage.setItem('appSettings', JSON.stringify(appSettings));
+        localStorage.setItem('owAccordiAttivi', '1');
+    }
+} catch (e) { /* ignora */ }
 let transposeMap = {};
 try { transposeMap = JSON.parse(localStorage.getItem('transposeMap')) || {}; } catch (e) { transposeMap = {}; }
 
@@ -1749,7 +1759,7 @@ function renderCurrentHymn() {
     textView.classList.toggle('two-columns', !!appSettings.hymnColumns);
     const colToggle = document.getElementById('hymnColumnsToggle');
     if (colToggle) colToggle.checked = !!appSettings.hymnColumns;
-    document.getElementById('chordsMissing').classList.toggle('hidden', !(chordsShown && !info.hasChords));
+    document.getElementById('chordsMissing').classList.toggle('hidden', !(isAdmin && chordsShown && !info.hasChords));
     document.getElementById('keyDisplay').textContent = info.keyLabel
         ? info.keyLabel + (tr.t ? ` (${tr.t > 0 ? '+' : ''}${tr.t})` : '')
         : '—';

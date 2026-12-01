@@ -5,7 +5,7 @@
 // - si sceglie un accordo e si tocca la sillaba del testo dove va
 // - cambiando tonalità gli accordi già inseriti vengono trasportati
 // Salva nel formato già usato dall'app: {key: Sol} e [Sol]testo.
-// Gli accordi restano "In arrivo" per chi legge: questo serve a prepararli.
+// Gli accordi salvati sono visibili a tutti nel lettore.
 // =====================================================================
 
 const ChordEditor = (() => {
