@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-worship-cache-v46';
+const CACHE_NAME = 'open-worship-cache-v47';
 const urlsToCache = [
     './',
     './index.html',
@@ -23,7 +23,8 @@ const urlsToCache = [
     './immagini/icon-512.png',
     './immagini/icon-maskable-192.png',
     './immagini/icon-maskable-512.png',
-    './immagini/icon-badge.png'
+    './immagini/icon-badge.png',
+    './immagini/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', event => {
