@@ -209,7 +209,7 @@ const SongTools = (() => {
     }
 
     function parseLine(line) {
-        const parts = line.split(/(\[[^\]]+\])/);
+        const parts = line.split(/(\[[^\[\]]+\])/);
         const segments = [];
         let pending = null;
         parts.forEach(part => {

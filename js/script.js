@@ -1316,7 +1316,7 @@ document.getElementById('xmlUpload').addEventListener('change', async (event) =>
 });
 
 function normalizeSearch(text) {
-    return (text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ');
+    return (text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\[[^\[\]]*\]/g, '').replace(/\s+/g, ' ');
 }
 
 // OpenLyrics: <chord name="G"/> oppure <chord root="G" .../> diventano [G]
