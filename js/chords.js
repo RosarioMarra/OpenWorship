@@ -63,6 +63,11 @@ const SongTools = (() => {
         return out;
     }
 
+    // Nel lettore le note si scrivono in maiuscolo (LAm, FA#7, SOL/SI)
+    function upperNotes(name) {
+        return name.replace(/(Do|Re|Mi|Fa|Sol|La|Si)/g, n => n.toUpperCase());
+    }
+
     function prefersFlats(keyChord, shift) {
         if (!keyChord) return false;
         const name = noteName(keyChord.root + shift, true, 'en') + (keyChord.suffix.startsWith('m') && !keyChord.suffix.startsWith('maj') ? 'm' : '');
@@ -280,7 +285,7 @@ const SongTools = (() => {
                         segEl.className = 'cl-seg';
                         const ch = document.createElement('span');
                         ch.className = 'cl-chord';
-                        ch.textContent = seg.chord ? formatChord(seg.chord, shift, notation, useFlats) : ' ';
+                        ch.textContent = seg.chord ? upperNotes(formatChord(seg.chord, shift, notation, useFlats)) : ' ';
                         const ly = document.createElement('span');
                         ly.className = 'cl-lyric';
                         ly.textContent = seg.text || (seg.chord ? ' ' : '');
@@ -301,7 +306,7 @@ const SongTools = (() => {
         return {
             hasChords: songHasChords,
             meta: song.meta,
-            keyLabel: keyChord ? formatChord({ ...keyChord, bass: null, suffix: keyChord.suffix.startsWith('m') && !keyChord.suffix.startsWith('maj') ? 'm' : '' }, transpose, notation, useFlats) : null
+            keyLabel: keyChord ? upperNotes(formatChord({ ...keyChord, bass: null, suffix: keyChord.suffix.startsWith('m') && !keyChord.suffix.startsWith('maj') ? 'm' : '' }, transpose, notation, useFlats)) : null
         };
     }
 
