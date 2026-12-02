@@ -168,6 +168,13 @@ const ChordEditor = (() => {
             `<button type="button" class="ce-chip ce-other" data-other="1"><b>Altro…</b><small>Re7, Sol/Si</small></button>` +
             `<button type="button" class="ce-chip ce-eraser${st.brush === 'eraser' ? ' active' : ''}" data-eraser="1" title="Gomma: tocca un accordo nel testo per toglierlo"><b><i class="ri-eraser-line"></i></b><small>Gomma</small></button>`;
 
+        // accordo selezionato da spostare
+        const selList = st.sel && st.lines[st.sel.l] && st.lines[st.sel.l].chords ? st.lines[st.sel.l].chords.get(st.sel.k) : null;
+        if (!selList) st.sel = null;
+        box.querySelector('#ceSelBar').classList.toggle('hidden', !st.sel);
+        box.querySelector('.ce-hint').classList.toggle('hidden', !!st.sel);
+        if (st.sel) box.querySelector('#ceSelName').textContent = selList.map(nameOf).join(' ');
+
         // testo con gli accordi sopra
         box.querySelector('#ceLyrics').innerHTML = st.lines.map((l, i) => {
             if (l.raw !== undefined) {
@@ -178,7 +185,8 @@ const ChordEditor = (() => {
             let html = '';
             for (let k = 0; k <= l.text.length; k++) {
                 const list = l.chords.get(k);
-                const ch = list ? `<i class="ce-chord" data-remove="1">${esc(list.map(nameOf).join(' '))}</i>` : '';
+                const isSel = st.sel && st.sel.l === i && st.sel.k === k;
+                const ch = list ? `<i class="ce-chord${isSel ? ' is-sel' : ''}" data-chordel="1">${esc(list.map(nameOf).join(' '))}</i>` : '';
                 if (k === l.text.length) {
                     html += `<span class="ce-c ce-end" data-k="${k}" title="Accordo a fine riga">${ch}<span class="ce-plus">+</span></span>`;
                 } else {
@@ -194,25 +202,71 @@ const ChordEditor = (() => {
     function onLyricsClick(e) {
         const slot = e.target.closest('.ce-c');
         if (!slot) return;
-        const line = st.lines[Number(slot.closest('.ce-line').dataset.l)];
+        const li = Number(slot.closest('.ce-line').dataset.l);
+        const line = st.lines[li];
         const k = Number(slot.dataset.k);
         const existing = line.chords.get(k);
-        // tocco sull'accordo già messo, o con la gomma: si toglie
-        if (existing && (e.target.closest('[data-remove]') || st.brush === 'eraser')) {
+        const onChord = !!e.target.closest('[data-chordel]');
+        // gomma: si toglie
+        if (st.brush === 'eraser') {
+            if (!existing) { if (typeof showVerseToast === 'function') showVerseToast('Tocca un accordo per toglierlo'); return; }
             remember();
             line.chords.delete(k);
             render();
             return;
         }
-        if (!st.brush || st.brush === 'eraser') {
-            if (typeof showVerseToast === 'function') showVerseToast(st.brush === 'eraser' ? 'Tocca un accordo per toglierlo' : 'Scegli prima un accordo qui sopra');
+        // nessun accordo scelto: tocco su un accordo = lo prendo per spostarlo
+        if (!st.brush) {
+            if (onChord && existing) {
+                st.sel = st.sel && st.sel.l === li && st.sel.k === k ? null : { l: li, k };
+                render();
+                return;
+            }
+            if (st.sel) { moveSelected(li, k); return; }
+            if (typeof showVerseToast === 'function') showVerseToast('Scegli un accordo qui sopra, oppure tocca un accordo nel testo per spostarlo');
             return;
         }
+        // accordo scelto: si mette (toccando lo stesso accordo si toglie)
         remember();
         const same = existing && existing.length === 1 && nameOf(existing[0]) === nameOf(st.brush);
         if (same) line.chords.delete(k);
         else line.chords.set(k, [{ ...st.brush }]);
         render();
+    }
+
+    // sposta l'accordo selezionato in un altro punto (anche su un'altra riga)
+    function moveSelected(li, k) {
+        const from = st.lines[st.sel.l];
+        const list = from.chords.get(st.sel.k);
+        if (!list || (li === st.sel.l && k === st.sel.k)) return;
+        remember();
+        from.chords.delete(st.sel.k);
+        const to = st.lines[li];
+        to.chords.set(k, (to.chords.get(k) || []).concat(list));
+        st.sel = { l: li, k };
+        render();
+    }
+
+    function onSelBarClick(e) {
+        if (!st.sel) return;
+        const nudge = e.target.closest('[data-nudge]');
+        if (nudge) {
+            const line = st.lines[st.sel.l];
+            const dir = Number(nudge.dataset.nudge);
+            let k = st.sel.k + dir;
+            while (k >= 0 && k <= line.text.length && line.chords.has(k)) k += dir;   // salta gli accordi già presenti
+            if (k < 0 || k > line.text.length) return;
+            moveSelected(st.sel.l, k);
+            return;
+        }
+        if (e.target.closest('[data-seldel]')) {
+            remember();
+            st.lines[st.sel.l].chords.delete(st.sel.k);
+            st.sel = null;
+            render();
+            return;
+        }
+        if (e.target.closest('[data-selok]')) { st.sel = null; render(); }
     }
 
     function onToolsClick(e) {
@@ -226,6 +280,7 @@ const ChordEditor = (() => {
         const mode = e.target.closest('[data-ce-mode]');
         if (mode) { setKey(st.root, mode.dataset.ceMode === 'min'); return; }
         if (e.target.closest('[data-eraser]')) {
+            st.sel = null;
             st.brush = st.brush === 'eraser' ? null : 'eraser';
             render();
             return;
@@ -236,6 +291,7 @@ const ChordEditor = (() => {
             const c = SongTools.parseChord(txt.trim());
             if (!c) { alert('Accordo non riconosciuto: ' + txt); return; }
             if (!st.custom.some(x => nameOf(x) === nameOf(c))) st.custom.push(c);
+            st.sel = null;
             st.brush = c;
             render();
             return;
@@ -243,6 +299,7 @@ const ChordEditor = (() => {
         const chip = e.target.closest('[data-chord]');
         if (chip) {
             const c = SongTools.parseChord(chip.dataset.chord);
+            st.sel = null;
             st.brush = st.brush && st.brush !== 'eraser' && nameOf(st.brush) === chip.dataset.chord ? null : c;
             if (st.brush) playNote(st.brush.root);
             render();
@@ -252,6 +309,7 @@ const ChordEditor = (() => {
     function undo() {
         if (!st.undo.length) return;
         restore(st.undo.pop());
+        st.sel = null;
         render();
     }
 
@@ -284,7 +342,7 @@ const ChordEditor = (() => {
         const { meta, body } = SongTools.splitMeta(hymn.content || '');
         const lines = parseLines(body);
         const key = detectKey(meta, lines);
-        st = { hymnId, meta, lines, root: key.root, minor: key.minor, brush: null, custom: [], undo: [], dirty: false };
+        st = { hymnId, meta, lines, root: key.root, minor: key.minor, brush: null, sel: null, custom: [], undo: [], dirty: false };
 
         const box = document.createElement('div');
         box.id = 'chordEditor';
@@ -307,7 +365,14 @@ const ChordEditor = (() => {
                     </div>
                     <div class="ce-piano" id="cePiano" aria-label="Scegli la tonalità"></div>
                     <div class="ce-palette" id="cePalette"></div>
-                    <p class="ce-hint"><i class="ri-hand-coin-line"></i> Scegli un accordo e tocca la sillaba dove va. Tocca un accordo nel testo per toglierlo.</p>
+                    <p class="ce-hint"><i class="ri-hand-coin-line"></i> Scegli un accordo e tocca la sillaba dove va. Tocca un accordo nel testo per spostarlo.</p>
+                    <div class="ce-selbar hidden" id="ceSelBar">
+                        <span class="ce-sel-name">Sposta <b id="ceSelName"></b>: tocca la sillaba giusta oppure</span>
+                        <button type="button" class="ce-sel-btn" data-nudge="-1" title="Una lettera a sinistra"><i class="ri-arrow-left-s-line"></i></button>
+                        <button type="button" class="ce-sel-btn" data-nudge="1" title="Una lettera a destra"><i class="ri-arrow-right-s-line"></i></button>
+                        <button type="button" class="ce-sel-btn ce-sel-del" data-seldel="1" title="Togli questo accordo"><i class="ri-delete-bin-line"></i> Togli</button>
+                        <button type="button" class="ce-sel-btn ce-sel-ok" data-selok="1">Fatto</button>
+                    </div>
                 </div>
                 <div class="ce-lyrics" id="ceLyrics"></div>
             </div>`;
@@ -317,13 +382,18 @@ const ChordEditor = (() => {
         box.querySelector('#ceUndo').onclick = undo;
         box.querySelector('#ceSave').onclick = (e) => save(e.currentTarget);
         box.querySelector('.ce-tools').addEventListener('click', onToolsClick);
+        box.querySelector('#ceSelBar').addEventListener('click', onSelBarClick);
         box.querySelector('#ceLyrics').addEventListener('click', onLyricsClick);
         render();
     }
 
     document.addEventListener('keydown', (e) => {
         if (!st) return;
-        if (e.key === 'Escape') close(false);
+        if (e.key === 'Escape') { if (st.sel) { st.sel = null; render(); } else close(false); }
+        if (st.sel && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+            e.preventDefault();
+            document.querySelector(`#ceSelBar [data-nudge="${e.key === 'ArrowLeft' ? -1 : 1}"]`)?.click();
+        }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
     });
 

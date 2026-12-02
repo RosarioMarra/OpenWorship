@@ -1548,10 +1548,25 @@ body.is-admin .btn-text.admin-only-controls {
     margin-top: 0.3em;
     line-height: 1.25;
 }
+.cl-word {
+    display: inline-flex;
+    align-items: flex-end;
+    white-space: nowrap;
+}
 .cl-seg {
     display: inline-flex;
     flex-direction: column;
     justify-content: flex-end;
+}
+/* due accordi sulla stessa sillaba: il primo resta alla stessa altezza */
+.cl-lyric:empty::before {
+    content: '\200b';
+}
+/* l'accordo non occupa spazio in larghezza: le parole restano intere */
+.hymn-line.chord-line:not(.chord-only) .cl-chord {
+    width: 0;
+    padding-right: 0;
+    overflow: visible;
 }
 .cl-chord {
     min-height: 1.15em;
@@ -5920,8 +5935,57 @@ body.ce-open {
     background: #ffe58a;
 }
 .ce-chord:hover {
-    background: #ffb3ad;
-    text-decoration: line-through;
+    background: #ffd24d;
+}
+.ce-chord.is-sel {
+    background: var(--accent-color);
+    color: #fff;
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+/* barra dell'accordo da spostare */
+.ce-selbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 6px 8px;
+    border-radius: 12px;
+    background: var(--accent-soft);
+    font-size: 13px;
+}
+.ce-selbar.hidden,
+.ce-hint.hidden {
+    display: none;
+}
+.ce-sel-name {
+    flex: 1 1 100%;
+    color: var(--text-muted);
+}
+.ce-sel-name b {
+    color: var(--text-main);
+}
+.ce-sel-btn {
+    min-width: 40px;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--bg-card);
+    color: inherit;
+    font-size: 18px;
+    cursor: pointer;
+}
+.ce-sel-btn.ce-sel-del {
+    color: #ff3b30;
+}
+.ce-sel-btn.ce-sel-ok {
+    margin-left: auto;
+    background: var(--accent-color);
+    border-color: var(--accent-color);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
 }
 .ce-c.has-chord {
     color: var(--accent-color);

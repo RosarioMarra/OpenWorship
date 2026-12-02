@@ -280,18 +280,29 @@ const SongTools = (() => {
                 const lineDiv = document.createElement('div');
                 if (showChords && line.hasChord) {
                     lineDiv.className = 'hymn-line chord-line' + (line.lyric ? '' : ' chord-only');
-                    line.segments.forEach(seg => {
+                    // i pezzi della stessa parola stanno insieme: la riga va a capo solo tra le parole
+                    let word = null;
+                    line.segments.forEach((seg, si) => {
+                        // accordi uno dopo l'altro sulla stessa sillaba: niente spazio in mezzo
+                        const last = si === line.segments.length - 1;
+                        const text = seg.text || (seg.chord && last ? ' ' : '');
+                        if (!word || /^\s/.test(text) || (last && text === ' ')) {
+                            word = document.createElement('span');
+                            word.className = 'cl-word';
+                            lineDiv.appendChild(word);
+                        }
                         const segEl = document.createElement('span');
                         segEl.className = 'cl-seg';
                         const ch = document.createElement('span');
                         ch.className = 'cl-chord';
-                        ch.textContent = seg.chord ? upperNotes(formatChord(seg.chord, shift, notation, useFlats)) : ' ';
+                        ch.textContent = seg.chord ? upperNotes(formatChord(seg.chord, shift, notation, useFlats)) : ' ';
                         const ly = document.createElement('span');
                         ly.className = 'cl-lyric';
-                        ly.textContent = seg.text || (seg.chord ? ' ' : '');
+                        ly.textContent = text;
                         segEl.appendChild(ch);
                         segEl.appendChild(ly);
-                        lineDiv.appendChild(segEl);
+                        word.appendChild(segEl);
+                        if (/\s$/.test(text)) word = null;
                     });
                 } else {
                     if (!line.lyric) return;
@@ -302,12 +313,45 @@ const SongTools = (() => {
             });
             if (blockDiv.children.length > 1) container.appendChild(blockDiv);
         });
+        if (showChords && songHasChords) watchChordSpacing(container);
 
         return {
             hasChords: songHasChords,
             meta: song.meta,
             keyLabel: keyChord ? upperNotes(formatChord({ ...keyChord, bass: null, suffix: keyChord.suffix.startsWith('m') && !keyChord.suffix.startsWith('maj') ? 'm' : '' }, transpose, notation, useFlats)) : null
         };
+    }
+
+    // ---------- ACCORDI VICINI ----------
+    // Gli accordi non allargano le parole: se due accordi si toccano,
+    // il secondo si sposta un poco a destra e il testo resta intero.
+    function spreadChords(container) {
+        container.querySelectorAll('.hymn-line.chord-line:not(.chord-only)').forEach(line => {
+            let prevRight = -Infinity, prevTop = null;
+            line.querySelectorAll('.cl-chord').forEach(ch => {
+                ch.style.transform = '';
+                if (!ch.textContent.trim()) return;
+                const r = ch.getBoundingClientRect();
+                if (prevTop === null || Math.abs(r.top - prevTop) > 2) prevRight = -Infinity; // riga nuova (a capo)
+                const gap = parseFloat(getComputedStyle(ch).fontSize) * 0.45;
+                const move = Math.max(0, prevRight + gap - r.left);
+                if (move) ch.style.transform = `translateX(${move}px)`;
+                prevRight = r.left + move + ch.scrollWidth;
+                prevTop = r.top;
+            });
+        });
+    }
+    const spacingWatch = new WeakMap();
+    function watchChordSpacing(container) {
+        const run = () => requestAnimationFrame(() => spreadChords(container));
+        run();
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(run);
+        if (!spacingWatch.has(container) && typeof ResizeObserver === 'function') {
+            // cambio di grandezza del testo, rotazione del telefono, due colonne
+            const ro = new ResizeObserver(run);
+            ro.observe(container);
+            spacingWatch.set(container, ro);
+        }
     }
 
     // per l'editor degli accordi
